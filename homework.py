@@ -8,6 +8,8 @@ import requests
 import vk_api
 from dotenv import load_dotenv
 
+from exceptions import APIResponseError
+
 
 load_dotenv()
 
@@ -42,10 +44,6 @@ HOMEWORK_VERDICTS = {
     'reviewing': 'Работа взята на проверку ревьюером.',
     'rejected': 'Работа проверена: у ревьюера есть замечания.'
 }
-
-
-class APIResponseError(Exception):
-    """Ошибка при получении некорректного ответа от API."""
 
 
 def check_tokens():
@@ -97,20 +95,20 @@ def get_api_answer(timestamp):
     }
 
     logging.debug(
-        'Отправляем запрос на %(url)s с параметрами %(params)s',
-        request_params
+        'Отправляем запрос на {url} с параметрами {params}'.format(
+            **request_params
+        )
     )
 
     try:
         response = requests.get(**request_params)
     except requests.RequestException as error:
         raise ConnectionError(
-            'Ошибка при запросе к API Практикума: '
-            'адрес %(url)s, параметры %(params)s. '
-            'Причина: %(error)s' % {
-                **request_params,
-                'error': error
-            }
+            (
+                'Ошибка при запросе к API Практикума: '
+                'адрес {url}, параметры {params}. '
+                'Причина: {error}'
+            ).format(**request_params, error=error)
         ) from error
 
     if response.status_code != HTTPStatus.OK:
@@ -162,7 +160,7 @@ def parse_status(homework):
 
 
 def main():
-    """Основная логика работы бота."""
+    """Основная логика бота."""
     check_tokens()
 
     vk_session = vk_api.VkApi(token=VK_TOKEN)
@@ -183,19 +181,22 @@ def main():
             homework = homeworks[0]
             current_message = parse_status(homework)
 
-            if current_message != previous_message:
-                if send_message(vk, current_message):
-                    previous_message = current_message
-
-            timestamp = response.get('current_date', timestamp)
+            if (
+                current_message != previous_message
+                and send_message(vk, current_message)
+            ):
+                previous_message = current_message
+                timestamp = response.get('current_date', timestamp)
 
         except Exception as error:
             current_message = f'Сбой в работе программы: {error}'
-            logging.error(current_message)
+            logging.exception(current_message)
 
-            if current_message != previous_message:
-                if send_message(vk, current_message):
-                    previous_message = current_message
+            if (
+                current_message != previous_message
+                and send_message(vk, current_message)
+            ):
+                previous_message = current_message
 
         finally:
             time.sleep(RETRY_PERIOD)
